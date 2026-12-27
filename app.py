@@ -69,7 +69,10 @@ def create_database():
 
     connection.commit()
     connection.close()
-    create_database()
+
+
+# Initialize database once when the application starts
+create_database()
 
 
 # ========================================
@@ -882,7 +885,7 @@ def handle_check_multiplayer_board(data):
             "mistakes": player["mistakes"],
             "hints_used": player["hints_used"]
         })
-    return
+        return
 
     # Calculate this player's active playing time.
     current_time = time.monotonic()
