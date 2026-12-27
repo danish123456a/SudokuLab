@@ -1,0 +1,566 @@
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #101323;
+    color: #f4f4ff;
+}
+
+header {
+    text-align: center;
+    padding: 30px 15px;
+}
+
+header h1 {
+    margin-bottom: 8px;
+    font-size: 32px;
+}
+
+header h1 span {
+    color: #a78bfa;
+}
+
+header p,
+.game-heading p {
+    color: #a8acc5;
+}
+
+main {
+    width: min(900px, 94%);
+    margin: auto;
+}
+
+.game-card,
+.stat-card {
+    background: #1b2036;
+    border: 1px solid #303650;
+    border-radius: 16px;
+    padding: 22px;
+}
+
+.game-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.game-heading h2 {
+    margin-bottom: 5px;
+}
+
+.timer {
+    font-size: 24px;
+    font-weight: bold;
+    color: #c4b5fd;
+    font-variant-numeric: tabular-nums;
+}
+
+.game-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+}
+
+.game-controls label {
+    color: #cbd0e8;
+    font-weight: bold;
+}
+
+.game-controls select,
+.game-controls button {
+    border: 1px solid #4a5273;
+    border-radius: 8px;
+    padding: 9px 12px;
+    background: #303650;
+    color: white;
+    font: inherit;
+}
+
+.game-controls button {
+    background: #8b5cf6;
+    border: none;
+    cursor: pointer;
+}
+
+.board-wrap {
+    position: relative;
+    width: min(100%, 450px);
+    margin: 20px auto;
+}
+
+.board {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    width: 100%;
+    border: 2px solid #8b85b8;
+}
+
+.cell {
+    aspect-ratio: 1;
+    min-width: 0;
+    padding: 0;
+    border: 1px solid #424761;
+    background: #222841;
+    color: #c4b5fd;
+    font-size: clamp(12px, 3.5vw, 22px);
+    cursor: pointer;
+    position: relative;
+}
+
+.cell.fixed {
+    color: #ffffff;
+    font-weight: bold;
+    background: #303650;
+}
+
+.cell.box-right {
+    border-right: 3px solid #8b85b8;
+}
+
+.cell.box-bottom {
+    border-bottom: 3px solid #8b85b8;
+}
+
+/* Row and column highlighting */
+.cell.highlight-row,
+.cell.highlight-column {
+    background-color: #f0f2fa;
+    color: #25304a;
+}
+
+/* 3x3 box highlighting */
+.cell.highlight-box {
+    background-color: #e4e8f5;
+    color: #25304a;
+}
+
+/* Matching numbers */
+.cell.same-number {
+    background-color: #ffe5a3;
+    color: #25304a;
+    font-weight: bold;
+}
+
+/* Selected cell */
+.cell.selected {
+    background-color: #7186e8;
+    color: #ffffff;
+    font-weight: bold;
+    box-shadow: inset 0 0 0 2px #4058c9;
+    z-index: 1;
+}
+
+/* Hint-revealed numbers */
+.cell.hinted,
+.cell.hinted.highlight-row,
+.cell.hinted.highlight-column,
+.cell.hinted.highlight-box,
+.cell.hinted.same-number {
+    background: #d9f2ff;
+    color: #0878ad;
+    font-weight: bold;
+}
+
+.cell.hinted.selected {
+    background: #a9e3ff;
+    color: #075985;
+    box-shadow: inset 0 0 0 2px #2698d0;
+}
+
+/* Pencil marks */
+.pencil-notes {
+    position: absolute;
+    inset: 2px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    align-items: center;
+    justify-items: center;
+    color: #aeb9d8;
+    font-size: clamp(7px, 1.4vw, 10px);
+    line-height: 1;
+    font-weight: normal;
+    pointer-events: none;
+}
+
+/* Number pad */
+.number-pad {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 6px;
+    max-width: 450px;
+    margin: auto;
+}
+
+button {
+    cursor: pointer;
+}
+
+button:disabled {
+    cursor: not-allowed;
+}
+
+.number-pad button,
+.actions button {
+    border: none;
+    border-radius: 8px;
+    padding: 10px 5px;
+    background: #8b5cf6;
+    color: white;
+}
+
+.number-pad button:hover,
+.actions button:hover,
+.game-controls button:hover {
+    background: #7042d6;
+}
+
+/* Action buttons */
+.actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.actions button {
+    padding: 12px 18px;
+}
+
+.actions .secondary {
+    background: #383f59;
+}
+
+.actions button.active {
+    background: #0e7490;
+    box-shadow: 0 0 0 2px #67e8f9 inset;
+}
+
+#message {
+    text-align: center;
+    color: #c4b5fd;
+    min-height: 24px;
+    margin-bottom: 0;
+}
+
+/* Statistics */
+.stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin: 20px 0 35px;
+}
+
+.stat-card p {
+    color: #a8acc5;
+    margin-top: 0;
+}
+
+.stat-card h3 {
+    margin-bottom: 0;
+    color: #c4b5fd;
+}
+
+/* Pause overlay */
+.pause-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    align-items: center;
+    justify-content: center;
+    background: rgba(12, 16, 32, 0.88);
+    border: 2px solid #8b85b8;
+    border-radius: 4px;
+}
+
+.pause-overlay.show {
+    display: flex;
+}
+
+.pause-card {
+    text-align: center;
+    padding: 24px;
+}
+
+.pause-card p {
+    color: #a8acc5;
+}
+
+.pause-card button {
+    border: none;
+    border-radius: 8px;
+    padding: 12px 18px;
+    background: #8b5cf6;
+    color: white;
+    font-weight: bold;
+}
+
+/* Victory screen */
+.victory-screen {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(15, 20, 45, 0.75);
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.victory-screen.show {
+    display: flex;
+}
+
+.victory-card {
+    width: 100%;
+    max-width: 420px;
+    padding: 30px;
+    border-radius: 24px;
+    background: #ffffff;
+    color: #25304a;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+    animation: victoryPop 0.35s ease-out;
+}
+
+.victory-card h1 {
+    margin-top: 0;
+    color: #596fda;
+    font-size: 28px;
+}
+
+.victory-card p {
+    color: #64708a;
+}
+
+.victory-stats {
+    display: flex;
+    gap: 12px;
+    margin: 24px 0;
+}
+
+.victory-stats > div {
+    flex: 1;
+    padding: 16px 8px;
+    border-radius: 14px;
+    background: #f0f2ff;
+}
+
+.victory-stats span {
+    font-size: 12px;
+}
+
+.victory-stats h2 {
+    margin-bottom: 0;
+    font-size: 24px;
+}
+
+.victory-card button {
+    width: 100%;
+    margin-top: 10px;
+    padding: 12px;
+    border: none;
+    border-radius: 10px;
+    background: #7186e8;
+    color: white;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.victory-card button:hover {
+    background: #596fda;
+}
+
+/* Victory animation */
+@keyframes victoryPop {
+    from {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* Responsive design */
+@media (max-width: 650px) {
+    .game-card {
+        padding: 12px;
+    }
+
+    .stats {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+    }
+
+    .stat-card {
+        padding: 12px 8px;
+    }
+
+    .number-pad {
+        gap: 3px;
+    }
+
+    .actions {
+        gap: 7px;
+    }
+
+    .actions button {
+        padding: 10px 11px;
+    }
+}
+
+@media (max-width: 390px) {
+    .game-heading {
+        align-items: flex-start;
+    }
+
+    .timer {
+        font-size: 20px;
+    }
+
+    .number-pad {
+        grid-template-columns: repeat(5, 1fr);
+    }
+}
+
+/* ========================================
+   PHASE 2: SAVE AND CONTINUE
+======================================== */
+
+.actions button {
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.actions button:active {
+    transform: scale(0.97);
+}
+
+/* Save progress button */
+.actions button:nth-child(6),
+.actions button:nth-child(7) {
+    background: #0e7490;
+}
+
+.actions button:nth-child(6):hover,
+.actions button:nth-child(7):hover {
+    background: #155e75;
+}
+
+/* Responsive action buttons */
+@media (max-width: 650px) {
+    .actions button {
+        flex: 1 1 auto;
+    }
+}
+
+
+/* ========================================
+   PHASE 3: MULTIPLAYER INTERFACE
+======================================== */
+
+.multiplayer-card {
+    margin-bottom: 20px;
+}
+
+.multiplayer-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.multiplayer-form label {
+    color: #cbd0e8;
+    font-weight: bold;
+}
+
+.multiplayer-form input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #4a5273;
+    border-radius: 8px;
+    background: #222841;
+    color: white;
+    font-size: 15px;
+}
+
+.multiplayer-form input:focus {
+    outline: 2px solid #8b5cf6;
+}
+
+.multiplayer-form button,
+.room-information button {
+    padding: 12px 18px;
+    border: none;
+    border-radius: 8px;
+    background: #8b5cf6;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.multiplayer-form button:hover,
+.room-information button:hover {
+    background: #7042d6;
+}
+
+.room-divider {
+    text-align: center;
+    margin: 15px 0;
+    color: #a8acc5;
+    font-size: 12px;
+}
+
+.room-information {
+    margin-top: 25px;
+    padding: 18px;
+    background: #222841;
+    border: 1px solid #424761;
+    border-radius: 12px;
+}
+
+.room-information h3 {
+    color: #c4b5fd;
+    margin-top: 0;
+}
+
+.room-information p {
+    color: #cbd0e8;
+}
+
+#roomCodeDisplay {
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: 3px;
+    color: #67e8f9;
+}
+
+#multiplayerMessage {
+    color: #c4b5fd;
+    font-size: 14px;
+}
+
+#playerList p {
+    padding: 10px;
+    background: #303650;
+    border-radius: 8px;
+}
+
+@media (max-width: 650px) {
+    .multiplayer-card {
+        padding: 15px;
+    }
+}

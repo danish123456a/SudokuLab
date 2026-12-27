@@ -1,0 +1,1597 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SudokuLab</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+</head>
+<body>
+    <header>
+        <h1>Sudoku<span>Lab</span></h1>
+        <p>Play, improve, and track your performance.</p>
+    </header>
+
+    <main>
+        <section class="game-card">
+            <div class="game-heading">
+                <div>
+                    <h2>Sudoku Challenge</h2>
+                    <p>Fill every row, column and 3×3 box.</p>
+                </div>
+                <div class="timer" id="timer">00:00</div>
+            </div>
+
+            <div class="game-controls">
+                <label for="difficulty">Difficulty</label>
+                <select id="difficulty" onchange="changeDifficulty()">
+                    <option value="Easy">Easy</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Hard">Hard</option>
+                </select>
+                <button type="button" id="pauseButton" onclick="togglePause()">Pause</button>
+            </div>
+
+            <div class="board-wrap">
+                <div id="board" class="board"></div>
+                <div id="pauseOverlay" class="pause-overlay">
+                    <div class="pause-card">
+                        <h2>Game Paused</h2>
+                        <p>Your timer is paused too.</p>
+                        <button type="button" onclick="togglePause()">Resume Game</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="number-pad">
+                <button onclick="enterNumber(1)">1</button>
+                <button onclick="enterNumber(2)">2</button>
+                <button onclick="enterNumber(3)">3</button>
+                <button onclick="enterNumber(4)">4</button>
+                <button onclick="enterNumber(5)">5</button>
+                <button onclick="enterNumber(6)">6</button>
+                <button onclick="enterNumber(7)">7</button>
+                <button onclick="enterNumber(8)">8</button>
+                <button onclick="enterNumber(9)">9</button>
+                <button onclick="enterNumber(0)">Erase</button>
+            </div>
+
+            <div class="actions">
+                <button onclick="undoMove()">Undo</button>
+                <button onclick="redoMove()">Redo</button>
+                <button onclick="toggleNotes()" id="notesButton">Notes: Off</button>
+                <button onclick="useHint()">Hint</button>
+                <button onclick="checkAnswers()">Check Answers</button>
+                <button class="secondary" onclick="resetGame()">Reset</button>
+                <button onclick="newGame()">New Game</button>
+                <button onclick="saveProgress()">Save Progress</button>
+                <button onclick="continueSavedGame()">Continue Saved Game</button>
+            </div>
+
+            <p id="message">Select an empty cell to start playing.</p>
+
+        </section>
+
+                <!-- MULTIPLAYER SECTION -->
+        <section class="game-card multiplayer-card">
+
+            <div class="game-heading">
+                <div>
+                    <h2>Online Multiplayer</h2>
+                    <p>Challenge another player in Sudoku!</p>
+                </div>
+            </div>
+
+            <div class="multiplayer-form">
+
+                <label for="playerName">Your Player Name</label>
+                <input
+                    type="text"
+                    id="playerName"
+                    placeholder="Enter your name"
+                    maxlength="20"
+                >
+
+                <div class="multiplayer-buttons">
+                    <button onclick="createMultiplayerRoom()">
+                        Create Room
+                    </button>
+                </div>
+
+                <div class="room-divider">
+                    <span>OR JOIN A ROOM</span>
+                </div>
+
+                <label for="roomCode">Room Code</label>
+                <input
+                    type="text"
+                    id="roomCode"
+                    placeholder="Enter 6-character code"
+                    maxlength="6"
+                >
+
+                <button onclick="joinMultiplayerRoom()">
+                    Join Room
+                </button>
+
+            </div>
+
+            <div class="room-information" id="roomInformation">
+
+                <h3>Room Information</h3>
+
+                <p id="roomCodeDisplay">Room Code: -</p>
+
+                <p id="roomStatus">
+                    Not connected to a room.
+                </p>
+
+                <div id="playerList"></div>
+
+                <p id="multiplayerMessage">
+                    Create a room or join your friend's room.
+                </p>
+
+                <button
+                    id="leaveRoomButton"
+                    class="secondary"
+                    onclick="leaveMultiplayerRoom()"
+                    style="display:none;"
+                >
+                    Leave Room
+                </button>
+
+            </div>
+
+        </section>
+
+        <section class="stats">
+            <div class="stat-card">
+                <p>Difficulty</p>
+                <h3 id="difficultyStat">Easy</h3>
+            </div>
+            <div class="stat-card">
+                <p>Cells Filled</p>
+                <h3 id="filled">0 / 81</h3>
+            </div>
+            <div class="stat-card">
+                <p>Mistakes</p>
+                <h3 id="mistakes">0</h3>
+            </div>
+            <div class="stat-card">
+                <p>Hints Used</p>
+                <h3 id="hintsUsed">0</h3>
+            </div>
+        </section>
+    </main>
+
+    <div id="victoryScreen" class="victory-screen">
+        <div class="victory-card">
+            <h1>Sudoku Completed!</h1>
+            <p>Great work! You solved the puzzle.</p>
+
+            <div class="victory-stats">
+                <div>
+                    <span>Completion Time</span>
+                    <h2 id="victoryTime">00:00</h2>
+                </div>
+                <div>
+                    <span>Mistakes</span>
+                    <h2 id="victoryMistakes">0</h2>
+                </div>
+            </div>
+
+            <button onclick="newGame()">Play Again</button>
+            <button onclick="window.location.href='/dashboard'">View Dashboard</button>
+        </div>
+    </div>
+
+<script>
+"use strict";
+
+// ========================================
+// 1. SUDOKU PUZZLE DATA
+// ========================================
+
+const solutionGrid = [
+    "534678912", "672195348", "198342567",
+    "859761423", "426853791", "713924856",
+    "961537284", "287419635", "345286179"
+];
+
+const puzzleSettings = {
+    Easy: 30,
+    Medium: 42,
+    Hard: 51
+};
+
+function makePuzzle(blankCount, seed) {
+    const cells = Array.from({ length: 81 }, (_, index) => index);
+
+    let state = seed;
+
+    for (let i = cells.length - 1; i > 0; i--) {
+        state = (state * 9301 + 49297) % 233280;
+        const j = Math.floor((state / 233280) * (i + 1));
+
+        [cells[i], cells[j]] = [cells[j], cells[i]];
+    }
+
+    const blanked = new Set(cells.slice(0, blankCount));
+
+    return solutionGrid.map((row, r) =>
+        row.split("").map((digit, c) =>
+            blanked.has(r * 9 + c) ? "0" : digit
+        ).join("")
+    );
+}
+
+const puzzles = {
+    Easy: makePuzzle(puzzleSettings.Easy, 11),
+    Medium: makePuzzle(puzzleSettings.Medium, 29),
+    Hard: makePuzzle(puzzleSettings.Hard, 47)
+};
+
+// ========================================
+// 2. GAME VARIABLES
+// ========================================
+
+let difficulty = "Easy";
+let puzzle = puzzles[difficulty];
+let solution = null;
+
+let values = [];
+let notes = [];
+let hintedCells = new Set();
+
+let selected = null;
+let mistakes = 0;
+let seconds = 0;
+let hintsUsed = 0;
+
+let finished = false;
+let paused = false;
+let notesMode = false;
+
+let undoStack = [];
+let redoStack = [];
+
+let clock = null;
+
+// ========================================
+// 3. INITIALIZE GAME DATA
+// ========================================
+
+function freshValues() {
+    return puzzle.map(row => row.split("").map(Number));
+}
+
+function freshNotes() {
+    return Array.from({ length: 9 }, () =>
+        Array.from({ length: 9 }, () => new Set())
+    );
+}
+
+function cellKey(row, col) {
+    return `${row}-${col}`;
+}
+
+// ========================================
+// 4. UNDO / REDO SNAPSHOTS
+// ========================================
+
+function snapshot() {
+    return {
+        values: values.map(row => [...row]),
+
+        notes: notes.map(row =>
+            row.map(cellNotes => [...cellNotes])
+        ),
+
+        hintedCells: [...hintedCells],
+        mistakes,
+        hintsUsed
+    };
+}
+
+function restoreSnapshot(state) {
+    values = state.values.map(row => [...row]);
+
+    notes = state.notes.map(row =>
+        row.map(cellNotes => new Set(cellNotes))
+    );
+
+    hintedCells = new Set(state.hintedCells);
+
+    mistakes = state.mistakes;
+    hintsUsed = state.hintsUsed;
+
+    updateStats();
+    drawBoard();
+
+    // Sync restored board when playing multiplayer
+    syncMultiplayerBoard();
+}
+
+function recordMove() {
+    undoStack.push(snapshot());
+
+    if (undoStack.length > 100) {
+        undoStack.shift();
+    }
+
+    redoStack = [];
+}
+
+// ========================================
+// 5. DRAW SUDOKU BOARD
+// ========================================
+
+function drawBoard() {
+    const board = document.getElementById("board");
+    board.innerHTML = "";
+
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+
+            const cell = document.createElement("button");
+
+            cell.type = "button";
+            cell.className = "cell";
+
+            cell.setAttribute(
+                "aria-label",
+                `Row ${r + 1}, column ${c + 1}`
+            );
+
+            if (c === 2 || c === 5) {
+                cell.classList.add("box-right");
+            }
+
+            if (r === 2 || r === 5) {
+                cell.classList.add("box-bottom");
+            }
+
+            // Highlight selected row, column and box
+            if (selected) {
+                const [sr, sc] = selected;
+
+                if (r === sr) cell.classList.add("highlight-row");
+                if (c === sc) cell.classList.add("highlight-column");
+
+                if (
+                    Math.floor(r / 3) === Math.floor(sr / 3) &&
+                    Math.floor(c / 3) === Math.floor(sc / 3)
+                ) {
+                    cell.classList.add("highlight-box");
+                }
+            }
+
+            // Display fixed and player-entered numbers
+            if (puzzle[r][c] !== "0") {
+                cell.classList.add("fixed");
+                cell.textContent = puzzle[r][c];
+
+            } else if (values[r][c] !== 0) {
+                cell.textContent = values[r][c];
+
+            } else if (notes[r][c].size > 0) {
+
+                // Display pencil marks
+                const noteGrid = document.createElement("span");
+                noteGrid.className = "pencil-notes";
+
+                for (let n = 1; n <= 9; n++) {
+                    const note = document.createElement("span");
+
+                    note.textContent =
+                        notes[r][c].has(n) ? n : "";
+
+                    noteGrid.appendChild(note);
+                }
+
+                cell.appendChild(noteGrid);
+            }
+
+            // Highlight hinted numbers
+            if (hintedCells.has(cellKey(r, c))) {
+                cell.classList.add("hinted");
+            }
+
+            // Highlight matching numbers
+            if (
+                selected &&
+                values[selected[0]][selected[1]] !== 0 &&
+                values[r][c] === values[selected[0]][selected[1]]
+            ) {
+                cell.classList.add("same-number");
+            }
+
+            // Highlight selected cell
+            if (
+                selected &&
+                selected[0] === r &&
+                selected[1] === c
+            ) {
+                cell.classList.add("selected");
+            }
+
+            cell.disabled = paused || finished;
+
+            cell.onclick = () => {
+                if (paused || finished) return;
+
+                selected = [r, c];
+                drawBoard();
+            };
+
+            board.appendChild(cell);
+        }
+    }
+
+    updateStats();
+}
+
+// ========================================
+// 6. UPDATE GAME STATISTICS
+// ========================================
+
+function updateStats() {
+    const count = values.flat().filter(value => value !== 0).length;
+
+    document.getElementById("filled").textContent =
+        `${count} / 81`;
+
+    document.getElementById("mistakes").textContent =
+        mistakes;
+
+    document.getElementById("hintsUsed").textContent =
+        hintsUsed;
+
+    document.getElementById("difficultyStat").textContent =
+        difficulty;
+}
+
+function setMessage(message) {
+    document.getElementById("message").textContent = message;
+}
+
+// ========================================
+// 7. ENTER NUMBERS AND PENCIL MARKS
+// ========================================
+
+function enterNumber(number) {
+    if (paused || finished) return;
+
+    if (!selected) {
+        setMessage("Select an empty cell first.");
+        return;
+    }
+
+    const [r, c] = selected;
+
+    if (puzzle[r][c] !== "0") {
+        setMessage("You cannot change a fixed number.");
+        return;
+    }
+
+    // Prevent unnecessary history entries
+    if (
+        !notesMode &&
+        values[r][c] === number
+    ) {
+        return;
+    }
+
+    if (
+        notesMode &&
+        number !== 0 &&
+        values[r][c] !== 0
+    ) {
+        setMessage("Erase the cell before adding pencil marks.");
+        return;
+    }
+
+    recordMove();
+
+    if (notesMode && number !== 0) {
+
+        if (notes[r][c].has(number)) {
+            notes[r][c].delete(number);
+        } else {
+            notes[r][c].add(number);
+        }
+
+        setMessage("Pencil mark updated.");
+
+    } else {
+
+        values[r][c] = number;
+        notes[r][c].clear();
+
+        hintedCells.delete(cellKey(r, c));
+
+        setMessage(
+            number === 0
+                ? "Cell erased."
+                : "Number entered. Check your answers when ready."
+        );
+    }
+
+    drawBoard();
+    syncMultiplayerBoard();
+}
+
+// ========================================
+// 8. TOGGLE PENCIL MARKS
+// ========================================
+
+function toggleNotes() {
+    if (paused || finished) return;
+
+    notesMode = !notesMode;
+
+    const button = document.getElementById("notesButton");
+
+    button.textContent =
+        `Notes: ${notesMode ? "On" : "Off"}`;
+
+    button.classList.toggle("active", notesMode);
+
+    button.setAttribute(
+        "aria-pressed",
+        String(notesMode)
+    );
+
+    setMessage(
+        notesMode
+            ? "Notes mode is on. Select a cell and enter candidate numbers."
+            : "Notes mode is off."
+    );
+}
+
+// ========================================
+// 9. HINT SYSTEM
+// ========================================
+
+function useHint() {
+    if (paused || finished) return;
+
+    // FAIR MULTIPLAYER HINT
+    if (multiplayerMode && multiplayerRoomCode) {
+        socket.emit("request_hint", {
+            room_code: multiplayerRoomCode
+        });
+
+        setMessage("Requesting a hint from the server...");
+        return;
+    }
+
+    // SINGLE-PLAYER HINT
+    const emptyCells = [];
+
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            if (
+                puzzle[r][c] === "0" &&
+                values[r][c] === 0
+            ) {
+                emptyCells.push([r, c]);
+            }
+        }
+    }
+
+    if (emptyCells.length === 0) {
+        setMessage("No empty cells available for a hint.");
+        return;
+    }
+
+    let r;
+    let c;
+
+    if (
+        selected &&
+        values[selected[0]][selected[1]] === 0 &&
+        puzzle[selected[0]][selected[1]] === "0"
+    ) {
+        [r, c] = selected;
+    } else {
+        [r, c] = emptyCells[
+            Math.floor(Math.random() * emptyCells.length)
+        ];
+    }
+
+    recordMove();
+
+    values[r][c] = Number(solution[r][c]);
+    notes[r][c].clear();
+
+    hintedCells.add(cellKey(r, c));
+    selected = [r, c];
+
+    hintsUsed++;
+
+    setMessage(
+        "Hint used! The revealed number is highlighted in blue."
+    );
+
+    drawBoard();
+}
+
+// ========================================
+// 10. UNDO AND REDO
+// ========================================
+
+function undoMove() {
+    if (paused || finished) return;
+
+    if (undoStack.length === 0) {
+        setMessage("Nothing to undo.");
+        return;
+    }
+
+    redoStack.push(snapshot());
+
+    restoreSnapshot(undoStack.pop());
+
+    setMessage("Move undone.");
+}
+
+function redoMove() {
+    if (paused || finished) return;
+
+    if (redoStack.length === 0) {
+        setMessage("Nothing to redo.");
+        return;
+    }
+
+    undoStack.push(snapshot());
+
+    restoreSnapshot(redoStack.pop());
+
+    setMessage("Move restored.");
+}
+
+// ========================================
+// 11. CHECK ANSWERS
+// ========================================
+
+function checkAnswers() {
+    if (paused || finished) return;
+
+    // FAIR MULTIPLAYER CHECK
+    if (multiplayerMode && multiplayerRoomCode) {
+        syncMultiplayerBoard();
+
+        socket.emit("check_multiplayer_board", {
+            room_code: multiplayerRoomCode
+        });
+
+        setMessage("Checking your answers with the server...");
+        return;
+    }
+
+    // SINGLE-PLAYER CHECK
+    let empty = 0;
+    let wrong = 0;
+
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            if (values[r][c] === 0) {
+                empty++;
+            } else if (
+                values[r][c] !== Number(solution[r][c])
+            ) {
+                wrong++;
+            }
+        }
+    }
+
+    if (wrong > 0) {
+        mistakes += wrong;
+
+        updateStats();
+
+        setMessage(
+            `${wrong} incorrect cell(s). Keep trying!`
+        );
+
+    } else if (empty > 0) {
+        setMessage("Correct so far! Keep going.");
+
+    } else {
+        finished = true;
+
+        stopClock();
+
+        document.getElementById("victoryTime").textContent =
+            formatTime(seconds);
+
+        document.getElementById("victoryMistakes").textContent =
+            mistakes;
+
+        document.getElementById("victoryScreen")
+            .classList.add("show");
+
+        setMessage("Congratulations! You solved the puzzle!");
+
+        saveGame();
+
+        drawBoard();
+    }
+}
+
+// ========================================
+// 12. SAVE COMPLETED GAME TO DATABASE
+// ========================================
+
+async function saveGame() {
+    try {
+        const response = await fetch("/api/games", {
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                difficulty: difficulty,
+                completion_time: seconds,
+                mistakes: mistakes
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error || "Could not save game"
+            );
+        }
+
+        setMessage(
+            "Congratulations! Your game result has been saved."
+        );
+
+    } catch (error) {
+
+        setMessage(
+            "Game completed, but saving failed. Please try again."
+        );
+
+        console.error(error);
+    }
+}
+
+// ========================================
+// 13. TIMER
+// ========================================
+
+function formatTime(totalSeconds) {
+    const minutes = String(
+        Math.floor(totalSeconds / 60)
+    ).padStart(2, "0");
+
+    const secondsPart = String(
+        totalSeconds % 60
+    ).padStart(2, "0");
+
+    return `${minutes}:${secondsPart}`;
+}
+
+function updateTimer() {
+    document.getElementById("timer").textContent =
+        formatTime(seconds);
+}
+
+function startClock() {
+    stopClock();
+
+    clock = setInterval(() => {
+
+        if (!paused && !finished) {
+            seconds++;
+            updateTimer();
+        }
+
+    }, 1000);
+}
+
+function stopClock() {
+    if (clock !== null) {
+        clearInterval(clock);
+        clock = null;
+    }
+}
+
+// ========================================
+// 14. PAUSE AND RESUME
+// ========================================
+
+function togglePause() {
+    if (finished) return;
+
+    paused = !paused;
+
+    document.getElementById("pauseOverlay")
+        .classList.toggle("show", paused);
+
+    document.getElementById("pauseButton").textContent =
+        paused ? "Resume" : "Pause";
+
+    setMessage(
+        paused ? "Game paused." : "Game resumed."
+    );
+
+    drawBoard();
+    if (multiplayerMode && multiplayerRoomCode) {
+    socket.emit("player_status", {
+        room_code: multiplayerRoomCode,
+        status: paused ? "Paused" : "Playing"
+    });
+}
+}
+
+// ========================================
+// 15. RESET GAME
+// ========================================
+
+function resetGame() {
+    values = freshValues();
+    notes = freshNotes();
+
+    hintedCells.clear();
+
+    selected = null;
+
+    mistakes = 0;
+    seconds = 0;
+    hintsUsed = 0;
+
+    finished = false;
+    paused = false;
+    notesMode = false;
+
+    undoStack = [];
+    redoStack = [];
+
+    document.getElementById("victoryScreen")
+        .classList.remove("show");
+
+    document.getElementById("pauseOverlay")
+        .classList.remove("show");
+
+    document.getElementById("pauseButton").textContent =
+        "Pause";
+
+    document.getElementById("notesButton").textContent =
+        "Notes: Off";
+
+    document.getElementById("notesButton")
+        .classList.remove("active");
+
+    document.getElementById("notesButton")
+        .setAttribute("aria-pressed", "false");
+
+    updateTimer();
+
+    startClock();
+
+    drawBoard();
+
+    setMessage("Game reset. Good luck!");
+}
+
+// ========================================
+// 16. DIFFICULTY AND NEW GAME
+// ========================================
+
+function changeDifficulty() {
+    difficulty = document.getElementById("difficulty").value;
+
+    newGame();
+}
+
+async function newGame() {
+    difficulty = document.getElementById("difficulty").value;
+
+    puzzle = puzzles[difficulty];
+
+    resetGame();
+
+    try {
+        await fetch("/api/saved-game", {
+            method: "DELETE"
+        });
+    } catch (error) {
+        console.error("Could not clear previous saved game:", error);
+    }
+
+    setMessage(`${difficulty} game started. Good luck!`);
+}
+
+// ========================================
+// 17. KEYBOARD CONTROLS
+// ========================================
+
+document.addEventListener("keydown", event => {
+
+    if (
+        event.target.tagName === "INPUT" ||
+        event.target.tagName === "TEXTAREA" ||
+        event.target.tagName === "SELECT"
+    ) {
+        return;
+    }
+
+    if (paused || finished) return;
+
+    // Enter numbers
+    if (event.key >= "1" && event.key <= "9") {
+        enterNumber(Number(event.key));
+        return;
+    }
+
+    // Erase
+    if (
+        event.key === "Backspace" ||
+        event.key === "Delete"
+    ) {
+        event.preventDefault();
+        enterNumber(0);
+        return;
+    }
+
+    if (!selected) return;
+
+    let [r, c] = selected;
+
+    switch (event.key) {
+
+        case "ArrowUp":
+            r = Math.max(0, r - 1);
+            break;
+
+        case "ArrowDown":
+            r = Math.min(8, r + 1);
+            break;
+
+        case "ArrowLeft":
+            c = Math.max(0, c - 1);
+            break;
+
+        case "ArrowRight":
+            c = Math.min(8, c + 1);
+            break;
+
+        default:
+            return;
+    }
+
+    event.preventDefault();
+
+    selected = [r, c];
+
+    drawBoard();
+});
+// ========================================
+// 18. SAVE AND CONTINUE GAME
+// ========================================
+
+async function saveProgress() {
+    if (finished) {
+        setMessage("This game is already completed.");
+        return;
+    }
+
+    const gameData = {
+        difficulty: difficulty,
+
+        puzzle: puzzle.map(row =>
+            row.split("").map(Number)
+        ),
+
+        solution: solution.map(row =>
+            typeof row === "string"
+                ? row.split("").map(Number)
+                : row.map(Number)
+        ),
+
+        values: values.map(row => [...row]),
+
+        notes: notes.map(row =>
+            row.map(cellNotes => [...cellNotes])
+        ),
+
+        hintedCells: [...hintedCells],
+
+        mistakes: mistakes,
+        seconds: seconds,
+        hints_used: hintsUsed
+    };
+
+    try {
+        const response = await fetch("/api/saved-game", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(gameData)
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || "Could not save progress.");
+        }
+
+        setMessage("Your progress has been saved successfully!");
+
+    } catch (error) {
+        console.error(error);
+        setMessage("Unable to save progress. Please try again.");
+    }
+}
+
+
+async function continueSavedGame() {
+    try {
+        const response = await fetch("/api/saved-game");
+
+        if (!response.ok) {
+            throw new Error("Could not retrieve saved game.");
+        }
+
+        const result = await response.json();
+
+        if (!result.saved_game) {
+            setMessage("No saved game was found.");
+            return;
+        }
+
+        const saved = result.saved_game;
+
+        difficulty = saved.difficulty;
+        document.getElementById("difficulty").value = difficulty;
+
+        puzzle = saved.puzzle.map(row =>
+            row.map(Number).join("")
+        );
+
+        solution = saved.solution.map(row =>
+            row.map(Number).join("")
+        );
+
+        values = saved.values.map(row =>
+            row.map(Number)
+        );
+
+        notes = saved.notes.map(row =>
+            row.map(cellNotes => new Set(cellNotes))
+        );
+
+        hintedCells = new Set(saved.hintedCells || []);
+
+        mistakes = saved.mistakes || 0;
+        seconds = saved.seconds || 0;
+        hintsUsed = saved.hints_used || 0;
+
+        selected = null;
+        finished = false;
+        paused = false;
+        notesMode = false;
+
+        undoStack = [];
+        redoStack = [];
+
+        document.getElementById("victoryScreen")
+            .classList.remove("show");
+
+        document.getElementById("pauseOverlay")
+            .classList.remove("show");
+
+        document.getElementById("pauseButton").textContent = "Pause";
+
+        document.getElementById("notesButton").textContent = "Notes: Off";
+        document.getElementById("notesButton").classList.remove("active");
+        document.getElementById("notesButton")
+            .setAttribute("aria-pressed", "false");
+
+        updateTimer();
+        drawBoard();
+        startClock();
+
+        setMessage("Your saved game has been restored!");
+
+    } catch (error) {
+        console.error(error);
+        setMessage("Unable to continue the saved game.");
+    }
+}
+
+// ========================================
+// 18. MULTIPLAYER CONNECTION
+// ========================================
+
+const socket = io();
+
+let multiplayerMode = false;
+let multiplayerRoomCode = null;
+let multiplayerPlayerName = "";
+
+// ========================================
+// FAIR MULTIPLAYER BOARD SYNC
+// ========================================
+
+function syncMultiplayerBoard() {
+    if (
+        !multiplayerMode ||
+        !multiplayerRoomCode ||
+        !socket.connected
+    ) {
+        return;
+    }
+
+    socket.emit("update_player_board", {
+        room_code: multiplayerRoomCode,
+        board: values.map(row => [...row])
+    });
+}
+
+function multiplayerMessage(message) {
+    document.getElementById("multiplayerMessage")
+        .textContent = message;
+}
+
+function getPlayerName() {
+    const name = document.getElementById("playerName")
+        .value.trim();
+
+    if (!name) {
+        multiplayerMessage("Please enter your player name.");
+        return null;
+    }
+
+    return name;
+}
+
+// ========================================
+// 19. CREATE ROOM
+// ========================================
+
+function createMultiplayerRoom() {
+    const name = getPlayerName();
+
+    if (!name) return;
+
+    multiplayerPlayerName = name;
+
+    const difficulty =
+        document.getElementById("difficulty").value;
+
+    socket.emit("create_room", {
+        name: name,
+        difficulty: difficulty
+    });
+
+    multiplayerMessage("Creating your room...");
+}
+
+// ========================================
+// 20. JOIN ROOM
+// ========================================
+
+function joinMultiplayerRoom() {
+    const name = getPlayerName();
+
+    if (!name) return;
+
+    const roomCode =
+        document.getElementById("roomCode")
+            .value.trim().toUpperCase();
+
+    if (roomCode.length !== 6) {
+        multiplayerMessage(
+            "Please enter a valid 6-character room code."
+        );
+        return;
+    }
+
+    multiplayerPlayerName = name;
+
+    socket.emit("join_room", {
+        name: name,
+        room_code: roomCode
+    });
+
+    multiplayerMessage("Joining room...");
+}
+
+// ========================================
+// 21. ROOM CREATED
+// ========================================
+
+socket.on("room_created", data => {
+
+    multiplayerRoomCode = data.room_code;
+    multiplayerMode = true;
+
+    document.getElementById("roomCodeDisplay")
+        .textContent = "Room Code: " + data.room_code;
+
+    document.getElementById("roomStatus")
+        .textContent = "Waiting for another player...";
+
+    document.getElementById("leaveRoomButton")
+        .style.display = "inline-block";
+
+    updatePlayerList(data.players);
+
+    multiplayerMessage(
+        "Room created! Share the room code with your friend."
+    );
+});
+
+// ========================================
+// 22. ROOM JOINED
+// ========================================
+
+socket.on("room_joined", data => {
+
+    multiplayerRoomCode = data.room_code;
+    multiplayerMode = true;
+
+    document.getElementById("roomCodeDisplay")
+        .textContent = "Room Code: " + data.room_code;
+
+    document.getElementById("roomStatus")
+        .textContent = "Joined successfully!";
+
+    document.getElementById("leaveRoomButton")
+        .style.display = "inline-block";
+
+    multiplayerMessage(
+        "You joined the room. Waiting for the match to start..."
+    );
+});
+
+// ========================================
+// 23. OPPONENT JOINED
+// ========================================
+
+socket.on("opponent_joined", data => {
+
+    updatePlayerList(data.players);
+
+    document.getElementById("roomStatus")
+        .textContent = "Two players connected!";
+
+    multiplayerMessage(
+        "Your opponent has joined. Starting match..."
+    );
+});
+
+// ========================================
+// 24. MATCH STARTED
+// ========================================
+
+socket.on("match_started", data => {
+
+    multiplayerMode = true;
+    multiplayerRoomCode = data.room_code;
+
+    difficulty = data.difficulty;
+
+    document.getElementById("difficulty").value =
+        difficulty;
+
+    puzzle = data.puzzle;
+
+    solution = solutionGrid;
+
+    values = freshValues();
+    notes = freshNotes();
+
+    hintedCells.clear();
+
+    selected = null;
+    mistakes = 0;
+    seconds = 0;
+    hintsUsed = 0;
+
+    finished = false;
+    paused = false;
+    notesMode = false;
+
+    undoStack = [];
+    redoStack = [];
+
+    document.getElementById("victoryScreen")
+        .classList.remove("show");
+
+    document.getElementById("pauseOverlay")
+        .classList.remove("show");
+
+    document.getElementById("pauseButton").textContent =
+        "Pause";
+
+    document.getElementById("notesButton").textContent =
+        "Notes: Off";
+
+    document.getElementById("notesButton")
+        .classList.remove("active");
+
+    document.getElementById("notesButton")
+        .setAttribute("aria-pressed", "false");
+
+    updateTimer();
+    drawBoard();
+    startClock();
+
+    updatePlayerList(data.players);
+
+    document.getElementById("roomStatus")
+        .textContent = "Match in progress!";
+
+    multiplayerMessage(
+        "The match has started! Solve the same Sudoku puzzle."
+    );
+
+    document.getElementById("board")
+        .scrollIntoView({ behavior: "smooth", block: "center" });
+});
+// ========================================
+// FAIR MULTIPLAYER HINT RESPONSE
+// ========================================
+
+socket.on("hint_received", data => {
+    recordMove();
+
+    values[data.row][data.col] = Number(data.value);
+
+    notes[data.row][data.col].clear();
+
+    hintedCells.add(cellKey(data.row, data.col));
+
+    selected = [data.row, data.col];
+
+    hintsUsed = data.hints_used;
+
+    drawBoard();
+
+    setMessage(
+        `Hint used! +30 seconds penalty. (${hintsUsed}/3)`
+    );
+});
+
+socket.on("hint_rejected", data => {
+    setMessage(data.message);
+    multiplayerMessage(data.message);
+});
+
+// ========================================
+// FAIR MULTIPLAYER ANSWER RESPONSE
+// ========================================
+
+socket.on("board_checked", data => {
+    if (data.mistakes !== undefined) {
+        mistakes = data.mistakes;
+    }
+
+    if (data.hints_used !== undefined) {
+        hintsUsed = data.hints_used;
+    }
+
+    updateStats();
+
+    setMessage(data.message);
+    multiplayerMessage(data.message);
+});
+// ========================================
+// 25. UPDATE PLAYER LIST
+// ========================================
+
+function updatePlayerList(players) {
+    const container = document.getElementById("playerList");
+
+    container.innerHTML = "";
+
+    players.forEach(player => {
+        const item = document.createElement("div");
+
+        item.className = "player-stat";
+
+        const name = document.createElement("h4");
+        name.textContent = player.name;
+
+        const status = document.createElement("p");
+        status.textContent = "Status: " + player.status;
+
+        const hints = document.createElement("p");
+        hints.textContent =
+            `Hints: ${player.hints_used ?? 0}/3`;
+
+        const mistakesText = document.createElement("p");
+        mistakesText.textContent =
+            `Mistakes: ${player.mistakes ?? 0}`;
+
+        const penalty = document.createElement("p");
+        penalty.textContent =
+            `Penalty: ${player.penalty_seconds ?? 0}s`;
+
+        item.appendChild(name);
+        item.appendChild(status);
+        item.appendChild(hints);
+        item.appendChild(mistakesText);
+        item.appendChild(penalty);
+
+        container.appendChild(item);
+    });
+}
+// ========================================
+// 26. ROOM ERROR
+// ========================================
+
+socket.on("room_error", data => {
+
+    multiplayerMessage(data.message);
+
+});
+
+// ANSWER REJECTED
+socket.on("answer_rejected", data => {
+
+    setMessage(data.message);
+
+    multiplayerMessage(data.message);
+
+});
+
+// MULTIPLAYER MATCH FINISHED
+socket.on("match_finished", data => {
+
+    finished = true;
+
+    stopClock();
+
+    document.getElementById("victoryTime").textContent =
+        formatTime(data.winner_time ?? seconds);
+
+    document.getElementById("victoryMistakes").textContent =
+        mistakes;
+
+    const victoryHeading =
+        document.querySelector(".victory-card h1");
+
+    const victoryDescription =
+        document.querySelector(".victory-card p");
+
+    if (data.winner === multiplayerPlayerName) {
+
+        victoryHeading.textContent = "You Won!";
+
+        victoryDescription.textContent =
+            "Congratulations! You solved the puzzle first.";
+
+        setMessage("You won the multiplayer match!");
+
+    } else {
+
+        victoryHeading.textContent = "Match Finished!";
+
+        victoryDescription.textContent =
+            `${data.winner} won this match. Better luck next time!`;
+
+        setMessage(`${data.winner} won the match.`);
+
+    }
+
+    updatePlayerList(data.players);
+
+    document.getElementById("roomStatus")
+        .textContent = "Match completed.";
+
+    multiplayerMessage(data.message);
+
+    document.getElementById("victoryScreen")
+        .classList.add("show");
+
+    drawBoard();
+
+});
+
+// ========================================
+// 27. PLAYER STATUS UPDATE
+// ========================================
+
+socket.on("players_updated", data => {
+
+    updatePlayerList(data.players);
+
+});
+
+// ========================================
+// 28. OPPONENT LEAVES
+// ========================================
+
+socket.on("opponent_left", data => {
+
+    document.getElementById("roomStatus")
+        .textContent = "Opponent disconnected.";
+
+    multiplayerMessage(data.message);
+
+});
+
+// ========================================
+// 29. LEAVE MULTIPLAYER ROOM
+// ========================================
+
+function leaveMultiplayerRoom() {
+
+    if (multiplayerRoomCode) {
+
+        socket.emit("leave_multiplayer_room", {
+            room_code: multiplayerRoomCode
+        });
+
+    }
+
+    multiplayerMode = false;
+    multiplayerRoomCode = null;
+
+    stopClock();
+
+    document.getElementById("roomCodeDisplay")
+        .textContent = "Room Code: -";
+
+    document.getElementById("roomStatus")
+        .textContent = "Not connected to a room.";
+
+    document.getElementById("playerList").innerHTML = "";
+
+    document.getElementById("leaveRoomButton")
+        .style.display = "none";
+
+    multiplayerMessage("You left the multiplayer room.");
+
+    // Start a fresh single-player game.
+    puzzle = puzzles[difficulty];
+    resetGame();
+}
+
+// ========================================
+// 30. SOCKET CONNECTION STATUS
+// ========================================
+
+socket.on("connect", () => {
+
+    multiplayerMessage(
+        "Connected to the multiplayer server."
+    );
+
+});
+
+socket.on("disconnect", () => {
+
+    multiplayerMessage(
+        "Disconnected from the server. Please reconnect."
+    );
+
+});
+// ========================================
+// 31. START GAME
+// ========================================
+
+values = freshValues();
+notes = freshNotes();
+
+drawBoard();
+updateTimer();
+startClock();
+
+</script>
+</body>
+</html>

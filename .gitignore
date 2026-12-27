@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+sudoku.db
+app_backup.py
+templates/*_backup.html
