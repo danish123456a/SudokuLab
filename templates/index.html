@@ -240,7 +240,7 @@ const puzzles = {
 
 let difficulty = "Easy";
 let puzzle = puzzles[difficulty];
-let solution = null;
+let solution = solutionGrid;
 
 let values = [];
 let notes = [];
@@ -422,6 +422,15 @@ function drawBoard() {
 
             cell.onclick = () => {
                 if (paused || finished) return;
+                if (!multiplayerMode && !solution) {
+                    solution = solutionGrid;
+                }
+
+                console.log("HINT DEBUG:", {
+                solution: solution,
+                multiplayerMode: multiplayerMode,
+                multiplayerRoomCode: multiplayerRoomCode
+             });
 
                 selected = [r, c];
                 drawBoard();
@@ -556,10 +565,13 @@ function toggleNotes() {
 // 9. HINT SYSTEM
 // ========================================
 
+
 function useHint() {
     if (paused || finished) return;
 
-    // FAIR MULTIPLAYER HINT
+    // ========================================
+    // 1. FAIR MULTIPLAYER HINT
+    // ========================================
     if (multiplayerMode && multiplayerRoomCode) {
         socket.emit("request_hint", {
             room_code: multiplayerRoomCode
@@ -569,7 +581,27 @@ function useHint() {
         return;
     }
 
-    // SINGLE-PLAYER HINT
+    // ========================================
+    // 2. RESTORE SINGLE-PLAYER SOLUTION
+    // ========================================
+    if (!solution) {
+        solution = solutionGrid;
+    }
+
+    if (!solution) {
+        setMessage("Solution unavailable. Please start a new single-player game.");
+
+        console.error("Hint error: solution is null.", {
+            multiplayerMode,
+            multiplayerRoomCode
+        });
+
+        return;
+    }
+
+    // ========================================
+    // 3. FIND EMPTY CELLS
+    // ========================================
     const emptyCells = [];
 
     for (let r = 0; r < 9; r++) {
@@ -588,6 +620,9 @@ function useHint() {
         return;
     }
 
+    // ========================================
+    // 4. SELECT CELL FOR HINT
+    // ========================================
     let r;
     let c;
 
@@ -603,6 +638,9 @@ function useHint() {
         ];
     }
 
+    // ========================================
+    // 5. REVEAL ANSWER
+    // ========================================
     recordMove();
 
     values[r][c] = Number(solution[r][c]);
@@ -619,6 +657,7 @@ function useHint() {
 
     drawBoard();
 }
+
 
 // ========================================
 // 10. UNDO AND REDO
@@ -674,6 +713,15 @@ function checkAnswers() {
     }
 
     // SINGLE-PLAYER CHECK
+    if (!solution) {
+        setMessage("Solution unavailable. Please start a new single-player game.");
+        console.error("Check Answers error: solution is null.", {
+            multiplayerMode,
+            multiplayerRoomCode
+        });
+        return;
+    }
+
     let empty = 0;
     let wrong = 0;
 
@@ -898,6 +946,7 @@ async function newGame() {
     difficulty = document.getElementById("difficulty").value;
 
     puzzle = puzzles[difficulty];
+    solution = solutionGrid;
 
     resetGame();
 
@@ -1289,7 +1338,7 @@ socket.on("match_started", data => {
 
     puzzle = data.puzzle;
 
-    solution = solutionGrid;
+    solution = null;
 
     values = freshValues();
     notes = freshNotes();
@@ -1559,6 +1608,7 @@ function leaveMultiplayerRoom() {
 
     // Start a fresh single-player game.
     puzzle = puzzles[difficulty];
+    solution = solutionGrid;
     resetGame();
 }
 
